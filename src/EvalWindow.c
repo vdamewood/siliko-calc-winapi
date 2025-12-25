@@ -112,60 +112,61 @@ void OnSize(HWND hwnd)
 
 void OnCalculate(HWND hwnd)
 {
-	int ExpressionSize;
-	char *tmpString;
-	SilikoSyntaxTreeNode *Node;
-	struct SilikoValue Value;
-
 	SilikoFunctionCaller *caller = GetProp(hwnd, "Caller");
 
-	ExpressionSize = GetWindowTextLength(GetDlgItem(hwnd, CALCULATOR_INPUT)) + 1;
-	tmpString = (char*)GlobalAlloc(GPTR, ExpressionSize);
+	int ExpressionSize = GetWindowTextLength(GetDlgItem(hwnd, CALCULATOR_INPUT)) + 1;
+	char *tmpString = (char*)GlobalAlloc(GPTR, ExpressionSize);
 	GetDlgItemText(hwnd, CALCULATOR_INPUT, tmpString, ExpressionSize);
 
-	Node = SilikoParseInfix(SilikoStringSourceNew(tmpString));
+	SilikoSyntaxTreeNode *result_tree = SilikoParseInfix(SilikoStringSourceNew(tmpString));
 	GlobalFree((HANDLE)tmpString);
 
-	Value = SilikoSyntaxTreeEvaluate(Node, caller);
-	free(Node);
+	SilikoValue *result = SilikoSyntaxTreeEvaluate(result_tree, caller);
+	SilikoSyntaxTreeDelete(result_tree);
 
 	size_t size = 0;
-	switch (Value.Status)
+	switch (SilikoValueGetStatus(result))
 	{
-	case (SILIKO_VAL_INTEGER):
-		size = snprintf(NULL, 0, "%lli", Value.Integer) + 1;
+	case SilikoValueInteger:
+		size = snprintf(NULL, 0, "%lli", SilikoValueToInteger(result)) + 1;
 		tmpString = malloc(size);
-		snprintf(tmpString, size, "%lli", Value.Integer);
+		snprintf(tmpString, size, "%lli", SilikoValueToInteger(result));
 		break;
-	case (SILIKO_VAL_FLOAT):
-		size = snprintf(NULL, 0, "%f", Value.Float + 1);
+	case SilikoValueReal:
+		size = snprintf(NULL, 0, "%f", SilikoValueToReal(result) + 1);
 		tmpString = malloc(size);
-		snprintf(tmpString, size, "%f", Value.Float);
+		snprintf(tmpString, size, "%f", SilikoValueToReal(result));
 		break;
-	case(SILIKO_VAL_MEMORY_ERR):
-		tmpString = strdup("Error: Out of memory");
-		break;
-	case SILIKO_VAL_SYNTAX_ERR:
-		tmpString = strdup("Error: Syntax error");
-		break;
-	case SILIKO_VAL_ZERO_DIV_ERR:
-		tmpString = strdup("Error: Division by zero");
-		break;
-	case SILIKO_VAL_BAD_FUNCTION:
-		tmpString = strdup("Error: Function not found");
-		break;
-	case SILIKO_VAL_BAD_ARGUMENTS:
-		tmpString = strdup("Error: Bad argument count");
-		break;
-	case SILIKO_VAL_DOMAIN_ERR:
-		tmpString = strdup("Error: Domain error");
-		break;
-	case SILIKO_VAL_RANGE_ERR:
-		tmpString = strdup("Error: Range error");
+	case SilikoValueError:
+		switch (SilikoValueToError(result))
+		{
+		case SilikoErrorMemory:
+			tmpString = strdup("Error: Out of memory");
+			break;
+		case SilikoErrorSyntax:
+			tmpString = strdup("Error: Syntax error");
+			break;
+		case SilikoErrorZeroDivision:
+			tmpString = strdup("Error: Division by zero");
+			break;
+		case SilikoErrorFunctionName:
+			tmpString = strdup("Error: Function not found");
+			break;
+		case SilikoErrorFunctionArguments:
+			tmpString = strdup("Error: Bad argument count");
+			break;
+		case SilikoErrorDomain:
+			tmpString = strdup("Error: Domain error");
+			break;
+		case SilikoErrorRange:
+			tmpString = strdup("Error: Range error");
+			break;
+		}
 	}
 
 	SetDlgItemText(hwnd, CALCULATOR_OUTPUT, tmpString);
 	free(tmpString);
+	SilikoValueDelete(result);
 }
 
 LRESULT CALLBACK EvalWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
